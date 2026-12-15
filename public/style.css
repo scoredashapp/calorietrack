@@ -605,3 +605,35 @@ output {
   background: #ffe5df;
   color: #ab240b;
 }
+.foodCard {
+  margin-bottom: 10px;
+}
+.foodCard strong {
+  font-size: 16px;
+}
+.macros {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  padding: 10px 0;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.macros b {
+  color: var(--green);
+}
+.foodCard summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 650;
+  padding-top: 9px;
+  border-top: 1px solid var(--line);
+}
+.foodCard .grid {
+  gap: 0 10px;
+}
+input:read-only[type="number"] {
+  background: var(--soft);
+  font-weight: 650;
+}

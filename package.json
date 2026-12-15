@@ -5,7 +5,8 @@
   "main": "server.cjs",
   "scripts": {
     "test": "sh run-test.sh",
-    "start": "node --env-file-if-exists=.env server.cjs"
+    "start": "node --env-file-if-exists=.env server.cjs",
+    "build": "node build.cjs"
   },
   "keywords": [],
   "author": "",
@@ -19,5 +20,8 @@
     "playwright": "^1.66.0",
     "prettier": "^3.10.3",
     "sharp": "^0.35.6"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
   }
 }

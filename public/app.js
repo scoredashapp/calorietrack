@@ -194,7 +194,7 @@ function auth(sign) {
         btn("Login", "Login") +
         "</div>"
       : btn("Signup", "Create account", "outline") +
-        '<div class="sep">Or login with</div><div id="google" class="row">' +
+        '<div class="sep">Or login with</div><div id="googleButton" class="row">' +
         btn(
           "google",
           '<img src="google.png" alt="Google"> Continue with Google',
@@ -449,7 +449,77 @@ function history() {
       .join("") || meals([]))
   );
 }
+let mealItems = [];
+function breakdown() {
+  if (!mealItems.length) return "";
+  return (
+    row(
+      "<h3>Foods · " + mealItems.length + "</h3>",
+      '<strong id="sumKcal">' +
+        num(total(mealItems, "kcal")) +
+        " kcal</strong>",
+    ) +
+    mealItems
+      .map(
+        (item, i) =>
+          '<article class="foodCard card">' +
+          row(
+            '<div class="grow"><strong>' +
+              esc(item.name) +
+              "</strong><small>" +
+              esc(item.quantity) +
+              "</small></div>",
+            "<strong data-cal>" + num(item.kcal) + " kcal</strong>",
+          ) +
+          '<div class="macros">' +
+          ["protein", "carbs", "fat"]
+            .map(
+              (k) =>
+                "<span>" +
+                cap(k) +
+                ' <b data-macro="' +
+                k +
+                '">' +
+                num(item[k]) +
+                "g</b></span>",
+            )
+            .join("") +
+          "</div>" +
+          "<details><summary>All nutrients & edit</summary>" +
+          grid(
+            keys
+              .map(
+                (k) =>
+                  "<label>" +
+                  cap(k) +
+                  " (" +
+                  units[k] +
+                  ')<input type="number" min="0" required step="any" data-index="' +
+                  i +
+                  '" data-key="' +
+                  k +
+                  '" value="' +
+                  item[k] +
+                  '"></label>',
+              )
+              .join(""),
+          ) +
+          "</details></article>",
+      )
+      .join("")
+  );
+}
+function refreshTotals(f) {
+  for (const k of keys) {
+    const input = f.elements[k];
+    input.readOnly = mealItems.length > 0;
+    input.value = mealItems.length ? +total(mealItems, k).toFixed(2) : "";
+  }
+  if (mealItems.length)
+    $("#sumKcal").textContent = num(total(mealItems, "kcal")) + " kcal";
+}
 function editor() {
+  mealItems = structuredClone(selected?.items || []);
   let m = selected || {},
     type =
       m.type ||
@@ -478,9 +548,11 @@ function editor() {
         "</textarea></label>" +
         '<div class="row voice">' +
         btn("voice", icon("mic") + " Voice typing", "chip") +
-        '<button type="button" hidden data-a="cancelVoice">Cancel</button></div><small>Tap to record up to 60 seconds. Stop to send audio to Google Gemini for transcription.</small>' +
-        btn("estimate", "Estimate nutrition with AI", "outline") +
-        '<p>Only your meal description is sent to OpenRouter. Review estimates or enter values manually.</p><p id="portions" class="space">' +
+        '<button type="button" hidden data-a="cancelVoice">Cancel</button></div><small>Tap to record up to 60 seconds. Stop to transcribe with Google Gemini and automatically estimate each food via OpenRouter.</small>' +
+        btn("estimate", "Calculate each food", "outline") +
+        '<p>Only your meal description is sent to OpenRouter. Review portions and edit nutrients before saving.</p><div id="foods">' +
+        breakdown() +
+        '</div><h3>Meal total</h3><p id="portions" class="space">' +
         esc(m.portions) +
         "</p>" +
         grid(
@@ -491,7 +563,7 @@ function editor() {
                 cap(k) + (i ? " (" + units[k] + ")" : ""),
                 m[k] ?? "",
                 "number",
-                i < 4 ? "required" : "",
+                mealItems.length ? "readonly" : i < 4 ? "required" : "",
               ),
             )
             .join(""),
@@ -816,7 +888,7 @@ function go(p) {
   view.scrollTop = 0;
   if (p === "Login" && googleId) {
     const init = () => {
-      if (!$("#google")) return;
+      if (!$("#googleButton")) return;
       google.accounts.id.initialize({
         client_id: googleId,
         callback: (r) =>
@@ -824,13 +896,13 @@ function go(p) {
             .then(openAccount)
             .catch((e) => toast(e.message)),
       });
-      $("#google").innerHTML = "";
-      google.accounts.id.renderButton($("#google"), {
+      $("#googleButton").innerHTML = "";
+      google.accounts.id.renderButton($("#googleButton"), {
         size: "large",
         text: "continue_with",
       });
     };
-    if (window.google) init();
+    if (window.google?.accounts?.id) init();
     else {
       let s = document.createElement("script");
       s.src = "https://accounts.google.com/gsi/client";
@@ -916,25 +988,26 @@ document.onclick = async (e) => {
       case "cancelVoice":
         return cancelVoice?.();
       case "estimate": {
-        b.form.querySelector("[data-a=voice]").disabled = true;
         let f = b.form,
           food = f.food.value.trim();
         if (!food) return toast("Describe your meal first");
+        f.querySelector("[data-a=voice]").disabled = true;
         b.disabled = true;
         b.textContent = "Estimating…";
         f.querySelector(".primary").disabled = true;
         try {
           let v = await api("estimate", { food });
           if (!b.isConnected || food !== f.food.value.trim()) return;
-          keys.forEach(
-            (k) => (f.elements[k].value = Number.isFinite(+v[k]) ? +v[k] : ""),
-          );
-          $("#portions").textContent = v.portions || "";
+          mealItems = v.items;
+          $("#foods").innerHTML = breakdown();
+          refreshTotals(f);
+          $("#portions").textContent = "";
+          $("#foods").scrollIntoView({ behavior: "smooth", block: "start" });
           sound(980);
         } finally {
           b.disabled = false;
           b.form.querySelector("[data-a=voice]").disabled = false;
-          b.textContent = "Estimate nutrition with AI";
+          b.textContent = "Calculate each food";
           f.querySelector(".primary").disabled = false;
         }
         break;
@@ -991,6 +1064,23 @@ document.onclick = async (e) => {
   }
 };
 document.oninput = (e) => {
+  const t = e.target;
+  if (t.name === "food" && mealItems.length) {
+    mealItems = [];
+    $("#foods").innerHTML = "";
+    refreshTotals(t.form);
+  }
+  if (t.dataset.key) {
+    const item = mealItems[t.dataset.index],
+      k = t.dataset.key;
+    item[k] = +t.value;
+    const card = t.closest("article");
+    card.querySelector("[data-cal]").textContent = num(item.kcal) + " kcal";
+    const macro = card.querySelector('[data-macro="' + k + '"]');
+    if (macro) macro.textContent = num(item[k]) + "g";
+    refreshTotals(t.form);
+  }
+
   if (e.target.name === "search")
     $("#matches").innerHTML = meals(
       data.meals.filter((m) =>
@@ -1131,6 +1221,7 @@ document.onsubmit = async (e) => {
             meals: [
               {
                 ...v,
+                items: mealItems,
                 id: selected?.id || crypto.randomUUID(),
                 portions: $("#portions").textContent,
               },

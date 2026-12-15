@@ -99,7 +99,9 @@ async function dictate(b) {
           return toast("Meal exceeds 800 characters. Shorten it and retry.");
         field.value = result;
         field.scrollTop = field.scrollHeight;
-        sound(920);
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+        reset();
+        f.querySelector("[data-a=estimate]").click();
       } catch (e) {
         if (!cancelled)
           toast(
