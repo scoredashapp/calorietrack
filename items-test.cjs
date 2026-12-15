@@ -47,6 +47,11 @@ const { chromium } = require("playwright"),
           await p.innerText("#foods"),
         );
         assert.equal(await p.locator("article").count(), 4);
+        assert.equal(await p.locator("#manual").isVisible(), false);
+        assert.match(
+          await p.innerText("#foods"),
+          /🍎[\s\S]*🍌[\s\S]*🥣[\s\S]*🍛/,
+        );
         await p.locator("summary").first().click();
         await p.locator("[data-key=kcal]").first().fill("400");
         assert(
@@ -63,6 +68,11 @@ const { chromium } = require("playwright"),
         await p.reload();
         await p.click('[data-a^="edit/"]');
         assert.equal(await p.locator("article").count(), 4);
+        assert.equal(await p.locator("#manual").isVisible(), false);
+        assert.match(
+          await p.innerText("#foods"),
+          /🍎[\s\S]*🍌[\s\S]*🥣[\s\S]*🍛/,
+        );
         assert.equal(
           await p.locator("[data-key=kcal]").first().inputValue(),
           "400",

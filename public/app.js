@@ -1,3 +1,68 @@
+if ("serviceWorker" in navigator)
+  navigator.serviceWorker.register("/sw.js").catch(() => {});
+// Safari may ignore the viewport scale limits. Preserve single-finger vertical scrolling.
+for (const event of [
+  "gesturestart",
+  "gesturechange",
+  "touchstart",
+  "touchmove",
+]) {
+  document.addEventListener(
+    event,
+    (e) => {
+      if (e.cancelable && (event.startsWith("gesture") || e.touches.length > 1))
+        e.preventDefault();
+    },
+    { passive: false },
+  );
+}
+const foodIcons = [
+  [/orange juice|संतरे का जूस|santra juice/i, "🍊🧃"],
+  [/biry?ani|biriyani|बिरयानी/i, "🍛"],
+  [/juice|जूस|smoothie/i, "🧃"],
+  [/chicken|चिकन/i, "🍗"],
+  [/banana|kela|केला|केले/i, "🍌"],
+  [/pineapple/i, "🍍"],
+  [/apple|सेब/i, "🍎"],
+  [/orange|संतरा/i, "🍊"],
+  [/mango|आम/i, "🥭"],
+  [/grape/i, "🍇"],
+  [/watermelon/i, "🍉"],
+  [/strawberr/i, "🍓"],
+  [/avocado/i, "🥑"],
+  [/salad/i, "🥗"],
+  [/oats?|porridge|दलिया|curd|yogurt|दही/i, "🥣"],
+  [/roti|paratha|naan|chapati|रोटी|पराठा/i, "🫓"],
+  [/dal\b|lentil|दाल|curry|rajma|chole/i, "🍲"],
+  [/rice|चावल|pulao/i, "🍚"],
+  [/paneer|cheese|पनीर/i, "🧀"],
+  [/egg|anda|अंड/i, "🥚"],
+  [/milk|दूध|lassi/i, "🥛"],
+  [/tea\b|chai|coffee|चाय/i, "☕"],
+  [/water|पानी/i, "💧"],
+  [/bread|toast/i, "🍞"],
+  [/sandwich/i, "🥪"],
+  [/pizza/i, "🍕"],
+  [/burger/i, "🍔"],
+  [/pasta/i, "🍝"],
+  [/noodle|maggi/i, "🍜"],
+  [/fish|salmon/i, "🐟"],
+  [/meat|mutton/i, "🥩"],
+  [/almond|nut|peanut/i, "🥜"],
+  [/potato/i, "🥔"],
+  [/tomato/i, "🍅"],
+  [/carrot/i, "🥕"],
+  [/corn/i, "🌽"],
+  [/chocolate/i, "🍫"],
+  [/cake/i, "🍰"],
+  [/ice cream/i, "🍨"],
+  [/soup/i, "🥣"],
+  [/honey/i, "🍯"],
+  [/dosa|pancake/i, "🥞"],
+];
+function foodIcon(name) {
+  return foodIcons.find(([pattern]) => pattern.test(name))?.[1] || "🍽️";
+}
 const $ = (s) => document.querySelector(s),
   main = $("main"),
   view = $("section"),
@@ -234,7 +299,18 @@ function meals(list) {
             "<small>" +
             m.time +
             " · " +
-            esc(m.food) +
+            (m.items?.length
+              ? m.items
+                  .map(
+                    (item) =>
+                      foodIcon(item.name) +
+                      " " +
+                      esc(item.quantity) +
+                      " " +
+                      esc(item.name),
+                  )
+                  .join(" · ")
+              : foodIcon(m.food) + " " + esc(m.food)) +
             "</small></span><strong>" +
             num(m.kcal) +
             " kcal</strong>" +
@@ -465,6 +541,8 @@ function breakdown() {
           '<article class="foodCard card">' +
           row(
             '<div class="grow"><strong>' +
+              foodIcon(item.name) +
+              " " +
               esc(item.name) +
               "</strong><small>" +
               esc(item.quantity) +
@@ -510,6 +588,7 @@ function breakdown() {
   );
 }
 function refreshTotals(f) {
+  $("#manual").hidden = !!mealItems.length;
   for (const k of keys) {
     const input = f.elements[k];
     input.readOnly = mealItems.length > 0;
@@ -531,6 +610,7 @@ function editor() {
       grid(
         dateInput(m.date || date) +
           field("time", "Time", m.time || now(), "time", "required"),
+        "mealDate",
       ) +
         '<select name="type">' +
         types
@@ -552,7 +632,9 @@ function editor() {
         btn("estimate", "Calculate each food", "outline") +
         '<p>Only your meal description is sent to OpenRouter. Review portions and edit nutrients before saving.</p><div id="foods">' +
         breakdown() +
-        '</div><h3>Meal total</h3><p id="portions" class="space">' +
+        '</div><details id="manual" ' +
+        (mealItems.length ? "hidden" : selected ? "open" : "") +
+        '><summary>Enter nutrition manually</summary><p id="portions" class="space">' +
         esc(m.portions) +
         "</p>" +
         grid(
@@ -567,7 +649,8 @@ function editor() {
               ),
             )
             .join(""),
-        ),
+        ) +
+        "</details>",
       "Save meal",
     ) + (selected ? btn("delete", "Delete meal", "outline danger") : "")
   );
@@ -1153,6 +1236,14 @@ document.onchange = async (e) => {
     toast(err.message);
   }
 };
+document.addEventListener(
+  "invalid",
+  (e) => {
+    const group = e.target.closest("details");
+    if (group) group.open = true;
+  },
+  true,
+);
 document.onsubmit = async (e) => {
   e.preventDefault();
   let f = e.target,
@@ -1213,7 +1304,10 @@ document.onsubmit = async (e) => {
         break;
       case "Add":
         if (!v.food.trim()) throw Error("Enter your meal");
-        keys.forEach((k) => (v[k] = +v[k]));
+        keys.forEach(
+          (k) =>
+            (v[k] = mealItems.length ? +total(mealItems, k).toFixed(2) : +v[k]),
+        );
         date = v.date;
         period = "Day";
         await save(

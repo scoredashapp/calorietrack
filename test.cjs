@@ -22,6 +22,18 @@ const { chromium } = require("playwright");
     await fill("confirm", "testpass");
     await submit();
     await click("Add");
+    const assert = require("node:assert");
+    for (const width of [320, 375]) {
+      await p.setViewportSize({ width, height: 760 });
+      const [date, time] = await p.locator(".mealDate input").all();
+      const a = await date.boundingBox(),
+        b = await time.boundingBox();
+      assert(b.x - a.x - a.width >= 14 || b.y - a.y - a.height >= 10);
+      assert(b.x + b.width <= width);
+    }
+    assert.equal(await p.evaluate(() => foodIcon("Chicken biryani")), "🍛");
+    assert.equal(await p.evaluate(() => foodIcon("Orange juice")), "🍊🧃");
+    await p.click("#manual summary");
     await fill("food", "Dal roti");
     for (let k of ["kcal", "protein", "fat", "carbs"])
       await fill(k, k === "kcal" ? "430" : "10");
