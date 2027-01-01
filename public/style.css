@@ -717,3 +717,16 @@ img {
     border-radius: 0;
   }
 }
+
+/* Keep key setup readable on small phones and in dark mode. */
+section a {
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+section ol {
+  padding-left: 22px;
+  line-height: 1.7;
+}
+#savedGeminiKey {
+  font-family: monospace;
+}

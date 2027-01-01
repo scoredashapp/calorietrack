@@ -4,7 +4,7 @@
   "description": "",
   "main": "server.cjs",
   "scripts": {
-    "test": "sh run-test.sh",
+    "test": "node --test gemini-test.cjs && sh run-test.sh",
     "start": "node --env-file-if-exists=.env server.cjs",
     "build": "node build.cjs"
   },

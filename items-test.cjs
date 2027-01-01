@@ -26,6 +26,12 @@ const { chromium } = require("playwright"),
           ),
         );
         const click = (a) => p.click('[data-a="' + a + '"]');
+        if (!process.env.GEMINI_TEST_API_KEY)
+          throw Error("Set GEMINI_TEST_API_KEY for this live test");
+        await p.evaluate(
+          (key) => api("gemini-save", { key }),
+          process.env.GEMINI_TEST_API_KEY,
+        );
         await click("Add");
         if (mode === "voice") {
           await click("voice");

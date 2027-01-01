@@ -146,6 +146,7 @@ const units = {
 let data,
   rev,
   oauth,
+  geminiStatus,
   page,
   googleId,
   date = day(),
@@ -187,6 +188,7 @@ async function api(a, b = {}) {
 function openAccount(j) {
   googleId = j.google || googleId;
   oauth = j.oauth;
+  geminiStatus = undefined;
   rev = j.rev;
   date = day();
   selected = null;
@@ -628,9 +630,9 @@ function editor() {
         "</textarea></label>" +
         '<div class="row voice">' +
         btn("voice", icon("mic") + " Voice typing", "chip") +
-        '<button type="button" hidden data-a="cancelVoice">Cancel</button></div><small>Tap to record up to 60 seconds. Stop to transcribe with Google Gemini and automatically estimate each food via OpenRouter.</small>' +
+        '<button type="button" hidden data-a="cancelVoice">Cancel</button></div><small>Tap to record up to 60 seconds. Stop to transcribe with Google Gemini and automatically estimate each food using your saved Gemini API key.</small>' +
         btn("estimate", "Calculate each food", "outline") +
-        '<p>Only your meal description is sent to OpenRouter. Review portions and edit nutrients before saving.</p><div id="foods">' +
+        '<p>Your meal description is sent to Google Gemini using your own saved API key. Review portions and edit nutrients before saving.</p><div id="foods">' +
         breakdown() +
         '</div><details id="manual" ' +
         (mealItems.length ? "hidden" : selected ? "open" : "") +
@@ -662,6 +664,15 @@ function settings() {
       line("Profile", "user", "Profile", "Photo, name and weight history") +
         line("Goals", "target", "Daily goals") +
         line("Security", "lock-keyhole", "Security", "Change password"),
+    ) +
+    title("AI & Gemini") +
+    card(
+      line(
+        "Gemini API",
+        "lock-keyhole",
+        "Gemini API",
+        "Your own API key for calorie estimates & voice typing",
+      ),
     ) +
     title("Notifications & Reminders") +
     card(
@@ -707,6 +718,52 @@ function settings() {
           "Import a CSV of daily steps and water",
         ) +
         line("logout", "log-out", "Log out"),
+    )
+  );
+}
+function geminiSettings() {
+  const status = geminiStatus;
+  return (
+    card(
+      "<h3>Your Gemini connection</h3><p>Calorie estimates and voice typing use only your own Gemini API key.</p>" +
+        (!status
+          ? "<p>Loading connection…</p>"
+          : status.configured
+            ? "<p><strong>Validated successfully</strong><br>Last checked: " +
+              esc(new Date(status.validated).toLocaleString()) +
+              "</p>" +
+              '<label>Saved API key<input id="savedGeminiKey" type="password" readonly autocomplete="off" value="' +
+              esc(status.masked) +
+              '"></label>' +
+              btn("gemini-reveal", "Show saved key", "outline") +
+              btn("gemini-check", "Recheck saved key", "outline") +
+              btn("gemini-delete", "Remove saved key", "outline danger")
+            : "<p>No API key saved yet.</p>") +
+        "<p><small>Model: " +
+        esc(status?.model || "gemini-3.5-flash-lite") +
+        "</small></p>",
+    ) +
+    card(
+      form(
+        field(
+          "geminiKey",
+          status?.configured ? "Replace API key" : "Gemini API key",
+          "",
+          "password",
+          'required maxlength="512" autocomplete="off" spellcheck="false" autocapitalize="none"',
+        ) +
+          '<p id="geminiFeedback" role="status" aria-live="polite">The key is saved only after a successful test request.</p>',
+        "Validate & save key",
+      ),
+    ) +
+    card(
+      "<h3>How to get a Gemini API key</h3><ol>" +
+        '<li>Open <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio → API keys</a> and sign in with your Google account.</li>' +
+        "<li>Create or select a project, accept the terms, then create and copy an API key.</li>" +
+        "<li>Check that the project has free-tier access. Paste the key above and select Validate & save key.</li></ol>" +
+        "<p>Free-tier availability and rate limits depend on Google, your project and region. Keep your project on the free tier to avoid paid usage. This app cannot change or verify your Google billing plan.</p>" +
+        '<p><a href="https://ai.google.dev/gemini-api/docs/pricing" target="_blank" rel="noopener noreferrer">Free-tier pricing & limits</a> · <a href="https://ai.google.dev/gemini-api/docs/api-key" target="_blank" rel="noopener noreferrer">API key setup help</a></p>' +
+        "<p><small>Your key is encrypted on this server and isolated to your account. Meal text and voice recordings are sent to Google for processing. Google may use free-tier content to improve its products.</small></p>",
     )
   );
 }
@@ -807,6 +864,8 @@ function content() {
       );
     case "Settings":
       return settings();
+    case "Gemini API":
+      return geminiSettings();
     case "Profile":
       return profile();
     case "Edit":
@@ -1002,6 +1061,47 @@ document.onclick = async (e) => {
   let [a, id] = b.dataset.a.split("/");
   try {
     switch (a) {
+      case "Gemini API":
+        go(a);
+        geminiStatus = await api("gemini-status");
+        if (page === "Gemini API") go(page);
+        break;
+      case "gemini-reveal": {
+        const input = $("#savedGeminiKey");
+        if (input.type === "text") {
+          input.type = "password";
+          input.value = geminiStatus.masked;
+          b.textContent = "Show saved key";
+        } else {
+          b.disabled = true;
+          try {
+            const result = await api("gemini-reveal");
+            if (input.isConnected) {
+              input.type = "text";
+              input.value = result.key;
+              b.textContent = "Hide saved key";
+            }
+          } finally {
+            b.disabled = false;
+          }
+        }
+        break;
+      }
+      case "gemini-check":
+      case "gemini-delete":
+        b.disabled = true;
+        try {
+          geminiStatus = await api(a);
+          if (page === "Gemini API") go(page);
+          toast(
+            a === "gemini-delete"
+              ? "API key removed"
+              : "Gemini key validated successfully",
+          );
+        } finally {
+          b.disabled = false;
+        }
+        break;
       case "eye": {
         let i = b.previousElementSibling;
         i.type = i.type === "password" ? "text" : "password";
@@ -1017,7 +1117,7 @@ document.onclick = async (e) => {
       }
       case "privacy":
         alert(
-          "For personal tracking only. Nutrition estimates can vary. Your account and logs are stored on this local server. AI estimates send meal text to OpenRouter and its model provider.",
+          "For personal tracking only. Nutrition estimates can vary. Your account and logs are stored on this local server. AI estimates and voice typing send meal text and recordings to Google Gemini using your own saved API key. Google may use free-tier content to improve its products.",
         );
         break;
       case "google":
@@ -1036,6 +1136,7 @@ document.onclick = async (e) => {
           {
             Edit: "Profile",
             Security: "Settings",
+            "Gemini API": "Settings",
             Weight: "Profile",
             Add: "Meals",
             Profile: "Settings",
@@ -1256,6 +1357,23 @@ document.onsubmit = async (e) => {
       throw Error("Passwords do not match");
     if (v.name !== undefined) v.name = v.name.trim();
     switch (page) {
+      case "Gemini API": {
+        const feedback = $("#geminiFeedback");
+        feedback.textContent = "Validating with Gemini…";
+        b.textContent = "Validating…";
+        try {
+          geminiStatus = await api("gemini-save", { key: v.geminiKey });
+          if (page === "Gemini API") {
+            go(page);
+            toast("Gemini key validated and saved");
+          }
+        } catch (err) {
+          feedback.textContent = err.message;
+        } finally {
+          b.textContent = "Validate & save key";
+        }
+        break;
+      }
       case "Reset":
         await api("reset", v);
         go("Login");
